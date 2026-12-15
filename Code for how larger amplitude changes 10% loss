@@ -1,0 +1,111 @@
+#
+"""
+A sample program to solve the system of equations
+
+dx/dt  = vx
+dvx/dt = -goL*x-gamma*vx*vx
+dy/dt  = vy
+dvy/dt = -goL*y-gamma*vy*vy
+
+@author: Bernard
+"""
+import math
+
+import numpy as np
+import ODE_RK4 
+import matplotlib.pyplot as plt
+
+# Some
+g = 9.81
+L = 67        # L is the length of the pendulum
+R = 0.09
+gamma = 0.25*math.pi*R**2     # friction parameter
+V0 = [3,0,0, 0.1] # the initial condition [x0,vx0,y0,vy0]
+dt = 0.1
+fig_dt = 1
+t0 = 0
+t_end = 360000
+m = 28
+omega = 7.2921159e-5
+Re = 6.371e6
+sigma = math.radians(41.15)
+
+#####################################################
+# The function describing the right and side of the equation
+# dV/dt = F(t,V)
+# where V is a vector containing the current position (x,y) and corresponding
+# speeds (vx,vy)of the pendulum in the order (x, vx, y, vy)
+# It returns the right hand side of teh equation
+####################################################
+def F(t,V):
+    eq = np.array([0,0,0,0], dtype=float)
+    x  = V[0]
+    vx = V[1]
+    y  = V[2]
+    vy = V[3]
+    z = -math.sqrt(L*L-x*x-y*y)
+    vz = (x*vx+y*vy)/math.sqrt(L*L-x*x-y*y)
+    Eqx = 2*omega*math.cos(sigma)*vy+omega*omega*Re*math.cos(sigma)*math.sin(sigma)-gamma/m*abs(vx)*vx
+    Eqy = -2*omega*math.sin(sigma)*vz-2*omega*math.cos(sigma)*vx-gamma/m*abs(vy)*vy
+    Eqz = 2*omega*math.sin(sigma)*vy-g-gamma/m*math.fabs(vz)*vz
+    eq[0] = vx
+    eq[1] = 1/(L*L+x*x+y*y)*(Eqx*(L*L+y*y-x*x)-2*Eqy*x*y-Eqz*x*z+x/(z*z)*((vx*y-vy*x)*(vx*y-vy*x)-L*L*(vx*vx+vy*vy)))
+    eq[2] = vy
+    eq[3] = 1/(L*L+x*x+y*y)*(Eqy*(L*L+x*x-y*y)-2*Eqx*x*y-Eqz*y*z+y/(z*z)*((vx*y-vy*x)*(vx*y-vy*x)-L*L*(vx*vx+vy*vy)))
+    
+    return eq
+
+if __name__ == "__main__":
+
+  # This is the line that performs the integration of the equation
+  # F : the right hand side of the equation
+  # V0: the intial condition (x0,vx0,y0,vy0)
+  # t0 : the initial time, usuaully 0
+  # t_end : when to stop the integration
+  # dt : the integration time step.
+  # fig_dt : the time intervals between data output for figures.
+  # The values returned:
+  # t_list : the time values at which data for a graph has been saved
+  # V_list : the values saved for graphics: as a list off [x, vx, y, vy ]   
+
+
+  x0_list = [3,10,15,20,25,30,35,40,45,50,55,60]
+  t_end_loop = 18000
+  dt_loop = 0.1
+  fig_dt_loop = 0.5
+  t_cutofflist = []
+  
+  for x0_val in x0_list:
+      V0_loop = [x0_val,0,0,0.1]
+      t_loop, V_loop =  ODE_RK4.runge_kutta_2nd_order_system(F, V0_loop, t0, t_end_loop, dt, fig_dt_loop)
+      
+      x_list_loop = [val[0] for val in V_loop]
+      y_list_loop = [val[2] for val in V_loop]
+ 
+      r_min_list,r_max_list = ODE_RK4.get_Radial_min_max(t_loop,x_list_loop,y_list_loop)
+      maxAmplitudes_loop = [val[3] for val in r_max_list]
+      t_maxAmp_loop = [val[0] for val in r_max_list]
+      bottom_line,top_line = ODE_RK4.get_min_max(t_maxAmp_loop, maxAmplitudes_loop)
+      
+      t_hours = [val[0] / 3600 for val in top_line]
+      amp_max_loop = [val[1] for val in top_line]    
+
+      ampInitial = amp_max_loop[0]
+      ampCutoff = 0.9*ampInitial
+
+      for t, r in zip(t_hours, amp_max_loop):
+            if r <= ampCutoff:
+                print(f"10% Amplitude is lost at (t = {t:.2f}, A = {r:.3f})")
+                t_cutoff = t
+                break
+      
+      t_cutofflist.append(t_cutoff)
+
+
+  plt.figure()
+  plt.plot(x0_list, t_cutofflist,marker = "o")
+  plt.xlabel("Initial Amplitude (m)", fontsize=14)
+  plt.ylabel("Time to 10% Amplitude Loss (h)", fontsize=14)
+  plt.tight_layout()
+  plt.savefig("Individual_10pct_Loss_vs_Amplitude.pdf")
+  plt.show()
